@@ -1,0 +1,29 @@
+FAILED="$HOME/Downloads/QLC/qlc-failed.txt"
+
+> "$FAILED"
+
+#for i in $(seq -w 1 323); do
+for i in {002..024}; do
+    echo "=========================================="
+    echo "Downloading: ${i}.mp4"
+    echo "=========================================="
+
+#    dl-vid-qlc "https://s3.ap-southeast-1.wasabisys.com/qlc-app/tm/${i}.mp4"
+    dl-vid-qlc "https://s3.ap-southeast-1.wasabisys.com/qlc-app/NSD/1/Pertemuan/NSD-1-P${i}.mp4"
+
+    if [[ $? -ne 0 ]]; then
+        echo "❌ GAGAL: ${i}.mp4"
+        echo "$i" >> "$FAILED"
+    else
+        echo "✓ SELESAI: ${i}.mp4"
+    fi
+
+    echo ""
+done
+
+echo "=========================================="
+echo "SELESAI SEMUA"
+echo "=========================================="
+echo ""
+echo "Daftar file yang gagal:"
+cat "$FAILED"

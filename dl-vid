@@ -1,0 +1,232 @@
+#!/bin/zsh
+
+# ==========================================
+# Universal Video Downloader
+# YouTube / Instagram
+#
+# Output:
+#   MP4
+#   H.264
+#   AAC
+#
+# Apple Silicon optimized
+# Automatic bitrate based on source
+# ==========================================
+
+if [[ -z "$1" ]]; then
+    echo ""
+    echo "Usage:"
+    echo '  download-video "URL_VIDEO"'
+    echo ""
+    exit 1
+fi
+
+URL="$1"
+TEMP_DIR=$(mktemp -d)
+OUTPUT_DIR="$HOME/Downloads"
+
+echo ""
+echo "=========================================="
+echo " Universal Video Downloader"
+echo "=========================================="
+echo ""
+echo "URL:"
+echo "$URL"
+echo ""
+
+# ------------------------------------------
+# STEP 1 - Download
+# ------------------------------------------
+
+echo "[1/2] Downloading..."
+echo ""
+
+yt-dlp \
+    --force-ipv4 \
+    -f "bv*+ba/b" \
+    --merge-output-format mp4 \
+    --no-playlist \
+    -o "$TEMP_DIR/source.%(ext)s" \
+    "$URL"
+
+if [[ $? -ne 0 ]]; then
+    echo ""
+    echo "❌ Download gagal."
+    rm -rf "$TEMP_DIR"
+    exit 1
+fi
+
+INPUT=$(find "$TEMP_DIR" -type f | head -1)
+
+if [[ -z "$INPUT" ]]; then
+    echo ""
+    echo "❌ File hasil download tidak ditemukan."
+    rm -rf "$TEMP_DIR"
+    exit 1
+fi
+
+# ------------------------------------------
+# Get title
+# ------------------------------------------
+
+TITLE=$(yt-dlp \
+    --print "%(title)s" \
+    --no-warnings \
+    "$URL" 2>/dev/null | head -1)
+
+if [[ -z "$TITLE" ]]; then
+    TITLE="video"
+fi
+
+# Clean filename
+TITLE=$(echo "$TITLE" | sed 's/[\/:*?"<>|]/-/g')
+
+OUTPUT="$OUTPUT_DIR/$TITLE [H264].mp4"
+
+# ------------------------------------------
+# STEP 2 - Analyze source
+# ------------------------------------------
+
+echo ""
+echo "Menganalisis video sumber..."
+echo ""
+
+SOURCE_BITRATE=$(ffprobe \
+    -v error \
+    -select_streams v:0 \
+    -show_entries stream=bit_rate \
+    -of default=noprint_wrappers=1:nokey=1 \
+    "$INPUT")
+
+WIDTH=$(ffprobe \
+    -v error \
+    -select_streams v:0 \
+    -show_entries stream=width \
+    -of csv=p=0 \
+    "$INPUT")
+
+HEIGHT=$(ffprobe \
+    -v error \
+    -select_streams v:0 \
+    -show_entries stream=height \
+    -of csv=p=0 \
+    "$INPUT")
+
+FPS=$(ffprobe \
+    -v error \
+    -select_streams v:0 \
+    -show_entries stream=r_frame_rate \
+    -of csv=p=0 \
+    "$INPUT")
+
+# ------------------------------------------
+# Convert bitrate to Mbps
+# ------------------------------------------
+
+if [[ -z "$SOURCE_BITRATE" || "$SOURCE_BITRATE" == "N/A" ]]; then
+    echo "⚠️ Bitrate sumber tidak tersedia."
+    echo "Menggunakan default 4 Mbps."
+    TARGET_MBPS=4
+else
+
+    SOURCE_MBPS=$(awk "BEGIN {printf \"%.2f\", $SOURCE_BITRATE/1000000}")
+
+    # Automatic bitrate calculation
+    TARGET_MBPS=$(awk -v b="$SOURCE_MBPS" '
+    BEGIN {
+        if (b < 1.5)
+            target = 1.5;
+        else if (b < 3)
+            target = b * 1.15;
+        else if (b < 5)
+            target = b * 1.10;
+        else if (b < 8)
+            target = b * 1.05;
+        else
+            target = 8;
+
+        printf "%.2f", target;
+    }')
+fi
+
+# ------------------------------------------
+# Calculate maxrate and bufsize
+# ------------------------------------------
+
+MAX_MBPS=$(awk -v b="$TARGET_MBPS" \
+    'BEGIN {printf "%.2f", b*1.25}')
+
+BUF_MBPS=$(awk -v b="$TARGET_MBPS" \
+    'BEGIN {printf "%.2f", b*2}')
+
+echo ""
+echo "Source:"
+echo "  Resolution : ${WIDTH}x${HEIGHT}"
+echo "  FPS        : $FPS"
+echo "  Bitrate    : ${SOURCE_MBPS:-unknown} Mbps"
+echo ""
+echo "Output:"
+echo "  Codec      : H.264"
+echo "  Bitrate    : ${TARGET_MBPS} Mbps"
+echo "  Maxrate    : ${MAX_MBPS} Mbps"
+echo "  Encoder    : Apple VideoToolbox"
+echo ""
+
+# ------------------------------------------
+# STEP 3 - Encode
+# ------------------------------------------
+
+echo "[2/2] Converting to H.264 + AAC..."
+echo ""
+
+ffmpeg -y \
+    -i "$INPUT" \
+    -c:v h264_videotoolbox \
+    -profile:v high \
+    -b:v "${TARGET_MBPS}M" \
+    -maxrate "${MAX_MBPS}M" \
+    -bufsize "${BUF_MBPS}M" \
+    -pix_fmt yuv420p \
+    -c:a aac \
+    -b:a 128k \
+    -movflags +faststart \
+    "$OUTPUT"
+
+RESULT=$?
+
+rm -rf "$TEMP_DIR"
+
+if [[ $RESULT -ne 0 ]]; then
+    echo ""
+    echo "❌ Konversi gagal."
+    exit 1
+fi
+
+# ------------------------------------------
+# Verify output
+# ------------------------------------------
+
+echo ""
+echo "=========================================="
+echo " SELESAI"
+echo "=========================================="
+echo ""
+
+echo "File:"
+echo "$OUTPUT"
+echo ""
+
+echo "Format akhir:"
+
+ffprobe -v error \
+    -show_entries stream=codec_type,codec_name,width,height,bit_rate \
+    -of default=noprint_wrappers=1 \
+    "$OUTPUT"
+
+echo ""
+echo "✓ H.264"
+echo "✓ AAC"
+echo "✓ MP4"
+echo "✓ Apple VideoToolbox"
+echo "✓ Automatic bitrate"
+echo ""

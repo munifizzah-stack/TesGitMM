@@ -1,0 +1,82 @@
+#!/bin/zsh
+
+urls=(
+"https://www.youtube.com/watch?v=GIgsJ4Fe4po"
+"https://www.youtube.com/watch?v=IgkDvaAM9t8"
+"https://www.youtube.com/watch?v=e_tvamxyXdU"
+"https://www.youtube.com/watch?v=Z8sRGPrtQJY"
+"https://www.youtube.com/watch?v=c0zG7rtotCA"
+"https://www.youtube.com/watch?v=POChlOhNFZs"
+"https://www.youtube.com/watch?v=q4n0iP1oxNg"
+"https://www.youtube.com/watch?v=0BLeVjqukcg"
+"https://www.youtube.com/watch?v=S923EF1fbAk"
+"https://www.youtube.com/watch?v=irqRcfsoL14&t=4919s"
+"https://www.youtube.com/watch?v=jITMJm3dHl8"
+"https://www.youtube.com/watch?v=g_r3tnYhOfc"
+"https://www.youtube.com/watch?v=n-ukgOnQqOU"
+"https://www.youtube.com/watch?v=YT4CXwoZQI0"
+"https://www.youtube.com/watch?v=ydLB4hRcMeE"
+"https://www.youtube.com/watch?v=KSe_ZRdVZ_Q"
+"https://www.youtube.com/watch?v=IwUQKd-xU8M"
+"https://www.youtube.com/watch?v=_gxAXMyfP5Q"
+"https://www.youtube.com/watch?v=WjwSdofuQPI"
+)
+
+total=${#urls[@]}
+success=0
+failed=0
+
+echo "=========================================="
+echo "   DOWNLOAD YOUTUBE BATCH"
+echo "=========================================="
+echo "Total video : $total"
+echo ""
+
+for ((i=1; i<=total; i++)); do
+
+    url="${urls[$i]}"
+
+    echo ""
+    echo "=========================================="
+    echo "[$i/$total] Download:"
+    echo "$url"
+    echo "=========================================="
+
+    if dl-vid-new "$url"; then
+        echo ""
+        echo "✅ [$i/$total] SELESAI"
+        ((success++))
+    else
+        echo ""
+        echo "❌ [$i/$total] GAGAL"
+        ((failed++))
+
+        echo "$url" >> "$HOME/Downloads/youtube-failed.txt"
+    fi
+
+ if ((i < total)); then
+
+        echo ""
+        echo "⏳ Menunggu 30 detik sebelum video berikutnya..."
+
+        sleep 30
+
+    fi
+
+done
+
+echo ""
+echo "=========================================="
+echo "   DOWNLOAD SELESAI"
+echo "=========================================="
+echo "Berhasil : $success"
+echo "Gagal    : $failed"
+echo "Total    : $total"
+
+if (( failed > 0 )); then
+    echo ""
+    echo "Daftar video yang gagal:"
+    echo "$HOME/Downloads/youtube-failed.txt"
+fi
+
+echo "=========================================="
